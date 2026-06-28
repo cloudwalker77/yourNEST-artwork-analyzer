@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>작품 분석기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=DM+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ink:#1a1714;--ink2:#3d3830;--ink3:#6b6357;
+  --paper:#f5f0e8;--paper2:#ede7d9;--paper3:#e0d9cc;
+  --gold:#a8884a;--gold2:#c9a96e;--red:#8b2e2e;
+  --cluster-neg:#7a3535;--cluster-anx:#4a5a7a;--cluster-pos:#3a6a4a;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--paper);color:var(--ink);font-family:'Cormorant Garamond',Georgia,serif;font-size:17px;line-height:1.75;min-height:100vh;}
+
+/* ── Shell ── */
+.shell{display:grid;grid-template-columns:320px 1fr;min-height:100vh;}
+
+/* ── Left ── */
+.panel-left{background:var(--ink);color:var(--paper);display:flex;flex-direction:column;padding:36px 28px;gap:22px;position:sticky;top:0;height:100vh;overflow-y:auto;}
+.brand{font-size:10px;letter-spacing:.25em;text-transform:uppercase;color:var(--gold2);font-family:'DM Mono',monospace;font-weight:300;}
+.brand-title{font-size:24px;font-weight:300;line-height:1.2;margin-top:4px;}
+.brand-title em{font-style:italic;color:var(--gold2);}
+hr.rule{border:none;border-top:1px solid #2e2e2e;margin:2px 0;}
+
+.dropzone{border:1px dashed #444;border-radius:4px;padding:22px 12px;text-align:center;cursor:pointer;transition:border-color .2s,background .2s;position:relative;}
+.dropzone:hover,.dropzone.drag{border-color:var(--gold);background:#1e1e1e;}
+.dropzone input{position:absolute;inset:0;opacity:0;cursor:pointer;}
+.dropzone-icon{font-size:24px;margin-bottom:6px;opacity:.5;}
+.dropzone-text{font-size:12px;color:#aaa;font-family:'DM Mono',monospace;font-weight:300;}
+
+.preview-wrap{display:none;flex-direction:column;gap:8px;}
+.preview-wrap.show{display:flex;}
+.preview-img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:3px;border:1px solid #333;}
+.preview-name{font-size:11px;color:#777;font-family:'DM Mono',monospace;word-break:break-all;}
+
+.meta-group{display:flex;flex-direction:column;gap:10px;}
+.field label{display:block;font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--gold2);font-family:'DM Mono',monospace;margin-bottom:4px;}
+.field input,.field select,.field textarea{width:100%;background:#111;border:1px solid #2e2e2e;border-radius:3px;color:var(--paper);font-family:'Cormorant Garamond',Georgia,serif;font-size:15px;padding:7px 10px;outline:none;transition:border-color .2s;resize:none;}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--gold);}
+.field select option{background:#111;}
+
+.btn-analyze{background:var(--gold);color:var(--ink);border:none;border-radius:3px;padding:13px 18px;font-family:'DM Mono',monospace;font-size:11px;font-weight:400;letter-spacing:.15em;text-transform:uppercase;cursor:pointer;transition:background .2s,transform .1s;margin-top:2px;}
+.btn-analyze:hover{background:var(--gold2);}
+.btn-analyze:active{transform:scale(.98);}
+.btn-analyze:disabled{background:#333;color:#666;cursor:not-allowed;}
+.btn-reset{background:transparent;border:1px solid #2e2e2e;color:#777;border-radius:3px;padding:8px 12px;font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.1em;cursor:pointer;transition:border-color .2s,color .2s;}
+.btn-reset:hover{border-color:#555;color:#aaa;}
+
+/* Step tracker */
+.step-list{display:flex;flex-direction:column;gap:0;}
+.step-item{display:flex;align-items:flex-start;gap:12px;position:relative;}
+.step-connector{position:absolute;left:11px;top:24px;width:2px;height:28px;background:#2e2e2e;z-index:0;}
+.step-item.done .step-connector{background:var(--gold);opacity:.35;}
+.step-bullet{width:24px;height:24px;border-radius:50%;border:1.5px solid #333;background:var(--ink);display:flex;align-items:center;justify-content:center;font-family:'DM Mono',monospace;font-size:9px;color:#555;flex-shrink:0;transition:all .3s;position:relative;z-index:1;}
+.step-item.active .step-bullet{border-color:var(--gold);background:var(--gold);color:var(--ink);}
+.step-item.done .step-bullet{border-color:var(--gold);background:transparent;color:var(--gold);}
+.step-label{padding-top:3px;font-family:'DM Mono',monospace;font-size:10px;color:#444;letter-spacing:.03em;}
+.step-item.active .step-label{color:var(--gold2);}
+.step-item.done .step-label{color:#555;}
+
+/* ── Right ── */
+.panel-right{padding:52px 60px;overflow-y:auto;position:relative;}
+
+/* Empty */
+.empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:60vh;text-align:center;gap:14px;opacity:.4;}
+.empty-state-icon{font-size:52px;}
+.empty-state h2{font-weight:300;font-size:20px;}
+.empty-state p{font-size:13px;color:var(--ink3);max-width:320px;font-family:'DM Mono',monospace;font-weight:300;}
+
+/* Progress */
+.progress-bar{display:none;height:2px;background:var(--paper3);border-radius:1px;margin-bottom:32px;}
+.progress-bar.show{display:block;}
+.progress-fill{height:100%;background:var(--gold);border-radius:1px;width:0%;transition:width .4s ease;}
+
+/* Error */
+.error-msg{display:none;background:#2a1010;border:1px solid var(--red);color:#e8a0a0;padding:12px 16px;border-radius:4px;font-family:'DM Mono',monospace;font-size:12px;margin-bottom:16px;}
+.error-msg.show{display:block;}
+
+/* Analysis */
+.analysis-out{display:none;}
+.analysis-out.show{display:block;}
+.analysis-out h2{font-size:11px;font-family:'DM Mono',monospace;font-weight:400;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);margin-bottom:4px;margin-top:36px;}
+.analysis-out h2:first-child{margin-top:0;}
+.analysis-out h3{font-size:20px;font-weight:300;font-style:italic;color:var(--ink);margin-bottom:12px;border-bottom:1px solid var(--paper3);padding-bottom:8px;}
+.analysis-out p{margin-bottom:12px;}
+.analysis-out ul,.analysis-out ol{padding-left:18px;margin-bottom:12px;}
+.analysis-out li{margin-bottom:5px;}
+.analysis-out strong{font-weight:600;}
+.analysis-out em{font-style:italic;}
+.analysis-out table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px;}
+.analysis-out th{background:var(--paper2);text-align:left;padding:7px 10px;font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.1em;font-weight:400;color:var(--ink3);}
+.analysis-out td{padding:7px 10px;border-bottom:1px solid var(--paper3);vertical-align:top;}
+
+.cursor{display:inline-block;width:2px;height:1em;background:var(--gold);margin-left:2px;vertical-align:text-bottom;animation:blink .8s step-end infinite;}
+@keyframes blink{50%{opacity:0;}}
+
+/* ── Summary Page ── */
+.summary-page{display:none;}
+.summary-page.show{display:block;}
+
+.summary-header{margin-bottom:40px;}
+.summary-eyebrow{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.25em;text-transform:uppercase;color:var(--gold);margin-bottom:8px;}
+.summary-title{font-size:32px;font-weight:300;font-style:italic;line-height:1.2;margin-bottom:6px;}
+.summary-sub{font-size:14px;color:var(--ink3);font-family:'DM Mono',monospace;font-weight:300;}
+
+.summary-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:32px;}
+
+.tag-section{background:var(--paper2);border:1px solid var(--paper3);border-radius:6px;padding:24px;}
+.tag-section-label{font-family:'DM Mono',monospace;font-size:9px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink3);margin-bottom:14px;}
+.tags-wrap{display:flex;flex-wrap:wrap;gap:8px;}
+
+.tag{display:inline-block;padding:5px 12px;border-radius:100px;font-size:13px;font-family:'DM Mono',monospace;font-weight:300;letter-spacing:.03em;}
+.tag-situation{background:var(--ink);color:var(--paper);border:1px solid var(--ink2);}
+.tag-emotion{background:var(--paper);color:var(--ink2);border:1px solid var(--paper3);}
+
+/* Cluster */
+.cluster-section{margin-bottom:32px;}
+.cluster-row{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;}
+.cluster-card{border-radius:6px;padding:20px;border:1px solid transparent;}
+.cluster-neg{background:#f9f0f0;border-color:#e8caca;}
+.cluster-anx{background:#f0f2f9;border-color:#c8ceea;}
+.cluster-pos{background:#f0f7f2;border-color:#c0dac8;}
+.cluster-label{font-family:'DM Mono',monospace;font-size:9px;letter-spacing:.2em;text-transform:uppercase;margin-bottom:10px;}
+.cluster-neg .cluster-label{color:var(--cluster-neg);}
+.cluster-anx .cluster-label{color:var(--cluster-anx);}
+.cluster-pos .cluster-label{color:var(--cluster-pos);}
+.cluster-tags{display:flex;flex-wrap:wrap;gap:6px;}
+.cluster-tag{font-size:12px;padding:3px 9px;border-radius:100px;font-family:'DM Mono',monospace;}
+.cluster-neg .cluster-tag{background:#e8caca;color:var(--cluster-neg);}
+.cluster-anx .cluster-tag{background:#c8ceea;color:var(--cluster-anx);}
+.cluster-pos .cluster-tag{background:#c0dac8;color:var(--cluster-pos);}
+
+/* Detail cluster */
+.detail-section{margin-bottom:32px;}
+.detail-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;}
+.detail-card{background:var(--paper2);border:1px solid var(--paper3);border-radius:6px;padding:16px;}
+.detail-name{font-family:'DM Mono',monospace;font-size:9px;letter-spacing:.15em;text-transform:uppercase;color:var(--gold);margin-bottom:8px;}
+.detail-tags{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px;}
+.detail-tag{font-size:11px;padding:2px 7px;border-radius:100px;background:var(--paper3);color:var(--ink3);font-family:'DM Mono',monospace;}
+.detail-need{font-size:12px;color:var(--ink3);font-style:italic;line-height:1.5;border-top:1px solid var(--paper3);padding-top:8px;margin-top:4px;}
+
+/* Analysis excerpt */
+.excerpt-section{background:var(--paper2);border-left:3px solid var(--gold);padding:20px 24px;border-radius:0 6px 6px 0;margin-bottom:28px;font-size:15px;line-height:1.7;color:var(--ink2);font-style:italic;}
+
+.btn-back{background:transparent;border:1px solid var(--paper3);color:var(--ink3);border-radius:3px;padding:10px 18px;font-family:'DM Mono',monospace;font-size:11px;letter-spacing:.1em;cursor:pointer;transition:all .2s;margin-bottom:32px;}
+.btn-back:hover{border-color:var(--gold);color:var(--gold);}
+
+@media(max-width:900px){
+  .shell{grid-template-columns:1fr;}
+  .panel-left{position:static;height:auto;}
+  .panel-right{padding:32px 20px;}
+  .summary-grid,.cluster-row,.detail-grid{grid-template-columns:1fr;}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+
+<!-- LEFT -->
+<aside class="panel-left">
+  <div>
+    <div class="brand">Visual Analysis</div>
+    <div class="brand-title">작품<br><em>분석기</em></div>
+  </div>
+  <hr class="rule">
+
+  <div class="dropzone" id="dropzone">
+    <input type="file" id="file-input" accept="image/*">
+    <div class="dropzone-icon">🖼</div>
+    <div class="dropzone-text">이미지를 끌어다 놓거나<br>클릭해서 선택</div>
+  </div>
+
+  <div class="preview-wrap" id="preview-wrap">
+    <img class="preview-img" id="preview-img" src="" alt="">
+    <div class="preview-name" id="preview-name"></div>
+  </div>
+
+  <div class="meta-group">
+    <div class="field"><label>작품명</label><input type="text" id="f-title" placeholder="예: 별이 빛나는 밤"></div>
+    <div class="field"><label>작가</label><input type="text" id="f-artist" placeholder="예: Vincent van Gogh"></div>
+    <div class="field"><label>제작연도</label><input type="text" id="f-year" placeholder="예: 1889"></div>
+    <div class="field"><label>작품 유형</label>
+      <select id="f-type">
+        <option value="auto">자동 판별</option>
+        <option value="painting">명화</option>
+        <option value="poster">빈티지 포스터</option>
+      </select>
+    </div>
+    <div class="field"><label>추가 맥락 (선택)</label><textarea id="f-context" rows="2" placeholder="소장처, 배경 등"></textarea></div>
+  </div>
+
+  <button class="btn-analyze" id="btn-analyze" disabled>분석 시작</button>
+  <button class="btn-reset" id="btn-reset">초기화</button>
+
+  <hr class="rule">
+  <div class="step-list" id="step-list"></div>
+</aside>
+
+<!-- RIGHT -->
+<main class="panel-right">
+  <div class="empty-state" id="empty-state">
+    <div class="empty-state-icon">🔍</div>
+    <h2>작품을 불러오세요</h2>
+    <p>이미지를 업로드하면 10단계 분석 후 감정 태깅까지 자동으로 완료됩니다</p>
+  </div>
+
+  <div class="progress-bar" id="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+  <div class="error-msg" id="error-msg"></div>
+  <div class="analysis-out" id="analysis-out"></div>
+  <div class="summary-page" id="summary-page"></div>
+</main>
+</div>
+
+<script>
+/* ── Data ── */
+const STEPS = [
+  {id:0,label:'STEP 0 — 유형 판별'},
+  {id:1,label:'STEP 1 — 색채'},
+  {id:2,label:'STEP 2 — 구도'},
+  {id:3,label:'STEP 3 — 빛과 명암'},
+  {id:4,label:'STEP 4 — 질감·붓질'},
+  {id:5,label:'STEP 5 — 원근감'},
+  {id:6,label:'STEP 6 — 인물 분석'},
+  {id:7,label:'STEP 7 — 상징·소도구'},
+  {id:8,label:'STEP 8 — 포스터 전용'},
+  {id:9,label:'STEP 9 — 맥락 연결'},
+  {id:10,label:'STEP 10 — 통합 해석'},
+];
+
+const SITUATION_EMOTION_MAP = {
+  '번아웃':['피로','지침','무기력','외로움','뭉클함'],
+  '이직/퇴사':['불안','긴장','혼란','용기','희망','추진력','떨림'],
+  '인간관계 피로':['외로움','답답함','소외감','투명감','고립감','뭉클함'],
+  '실패 경험 후':['슬픔','억울함','자책','수치심','용기','희망','떨림','기쁨/행복'],
+  '가족 간 갈등':['슬픔','답답함','억울함','고립감','뭉클함'],
+  '반복되는 일상':['피로','지침','무기력','답답함','떨림','뭉클함','기쁨/행복'],
+  '여행 중':['기쁨/행복','떨림','뭉클함','추진력'],
+  '이별':['슬픔','외로움','향수','떨림','뭉클함'],
+  '펫로스':['슬픔','향수','자책','뭉클함'],
+  '내면의 혼란':['불안','긴장','혼란','답답함','고립감','떨림'],
+  '창작/도전 앞의 긴장':['긴장','불안','혼란','성취감','추진력','떨림','뭉클함','기쁨/행복'],
+  '그냥 그런 날':['피로','지침','투명감','외로움','뭉클함'],
+  '몸이 아프거나 컨디션 난조':['피로','지침','외로움','답답함','뭉클함'],
+  '시험이나 학업 스트레스':['불안','긴장','지침','답답함','성취감','떨림'],
+  '돈/경제적 문제로 고민':['불안','긴장','답답함','억울함','고립감','떨림'],
+};
+
+const MAJOR_CLUSTERS = {
+  '부정적·취약한 감정':{color:'neg',emotions:['슬픔','지침','피로','무기력','외로움','고립감','답답함','억울함','자책','수치심','소외감','투명감']},
+  '불안과 불확실성의 감정':{color:'anx',emotions:['불안','긴장','혼란','떨림']},
+  '긍정적·희망적인 감정':{color:'pos',emotions:['성취감','용기','희망','향수','추진력','뭉클함','기쁨/행복']},
+};
+
+const DETAIL_CLUSTERS = [
+  {name:'정신적/육체적 소진',emotions:['피로','지침','무기력'],need:'휴식, 회복, 활력'},
+  {name:'슬픔과 상실감',emotions:['슬픔','수치심'],need:'위로, 공감, 애도, 치유'},
+  {name:'후회',emotions:['자책'],need:'용서, 인정, 개선'},
+  {name:'관계적 단절',emotions:['외로움','고립감','소외감','투명감'],need:'소속감, 연결감, 인정, 사랑'},
+  {name:'억압과 불공정',emotions:['답답함','억울함'],need:'해방, 정의, 표현'},
+  {name:'미래에 대한 염려',emotions:['불안','긴장'],need:'안정감, 통제, 예측 가능성'},
+  {name:'인지적 혼란',emotions:['혼란','떨림'],need:'명료성, 이해, 질서'},
+  {name:'성취와 인정',emotions:['성취감'],need:'유능감, 인정, 자존감'},
+  {name:'희망과 용기',emotions:['희망','용기','추진력'],need:'성장, 도전, 극복, 가능성'},
+  {name:'향수와 감동',emotions:['향수','뭉클함'],need:'연결, 아름다움, 회상'},
+  {name:'행복과 즐거움',emotions:['기쁨/행복'],need:'즐거움, 만족, 긍정적 경험'},
+];
+
+/* ── DOM refs ── */
+const dropzone=document.getElementById('dropzone');
+const fileInput=document.getElementById('file-input');
+const previewWrap=document.getElementById('preview-wrap');
+const previewImg=document.getElementById('preview-img');
+const previewName=document.getElementById('preview-name');
+const btnAnalyze=document.getElementById('btn-analyze');
+const btnReset=document.getElementById('btn-reset');
+const emptyState=document.getElementById('empty-state');
+const progressBar=document.getElementById('progress-bar');
+const progressFill=document.getElementById('progress-fill');
+const errorMsg=document.getElementById('error-msg');
+const analysisOut=document.getElementById('analysis-out');
+const summaryPage=document.getElementById('summary-page');
+const stepList=document.getElementById('step-list');
+
+let imageBase64=null,imageMime='image/jpeg',analyzing=false;
+
+/* ── Build step tracker ── */
+STEPS.forEach((s,i)=>{
+  const el=document.createElement('div');
+  el.className='step-item';el.id=`si-${s.id}`;
+  el.innerHTML=`
+    ${i<STEPS.length-1?'<div class="step-connector"></div>':''}
+    <div class="step-bullet">${s.id}</div>
+    <div class="step-label">${s.label}</div>`;
+  stepList.appendChild(el);
+});
+
+/* ── File ── */
+function loadFile(file){
+  if(!file||!file.type.startsWith('image/'))return;
+  imageMime=file.type;
+  previewName.textContent=file.name;
+  const r=new FileReader();
+  r.onload=e=>{
+    const d=e.target.result;
+    imageBase64=d.split(',')[1];
+    previewImg.src=d;
+    previewWrap.classList.add('show');
+    dropzone.style.display='none';
+    btnAnalyze.disabled=false;
+  };
+  r.readAsDataURL(file);
+}
+fileInput.addEventListener('change',e=>loadFile(e.target.files[0]));
+dropzone.addEventListener('dragover',e=>{e.preventDefault();dropzone.classList.add('drag');});
+dropzone.addEventListener('dragleave',()=>dropzone.classList.remove('drag'));
+dropzone.addEventListener('drop',e=>{e.preventDefault();dropzone.classList.remove('drag');loadFile(e.dataTransfer.files[0]);});
+
+/* ── Reset ── */
+btnReset.addEventListener('click',()=>{
+  imageBase64=null;fileInput.value='';
+  previewWrap.classList.remove('show');dropzone.style.display='';
+  previewImg.src='';previewName.textContent='';
+  btnAnalyze.disabled=true;
+  emptyState.style.display='';
+  progressBar.classList.remove('show');
+  errorMsg.classList.remove('show');
+  analysisOut.classList.remove('show');analysisOut.innerHTML='';
+  summaryPage.classList.remove('show');summaryPage.innerHTML='';
+  STEPS.forEach(s=>{const el=document.getElementById(`si-${s.id}`);el.classList.remove('active','done');});
+  ['f-title','f-artist','f-year','f-context'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('f-type').value='auto';
+});
+
+/* ── Step state ── */
+function setStepState(cur){
+  STEPS.forEach(s=>{
+    const el=document.getElementById(`si-${s.id}`);
+    el.classList.remove('active','done');
+    if(s.id<cur)el.classList.add('done');
+    else if(s.id===cur)el.classList.add('active');
+  });
+  progressFill.style.width=Math.round((cur/10)*100)+'%';
+}
+function detectStep(txt){
+  let last=-1;
+  STEPS.forEach(s=>{if(txt.includes(`STEP ${s.id}`))last=s.id;});
+  return last;
+}
+
+/* ── Markdown renderer ── */
+function renderMd(md){
+  let h=md;
+  // tables
+  h=h.replace(/\|(.+)\|\n\|[-| :]+\|\n((?:\|.+\|\n?)+)/g,(_,hr,br)=>{
+    const ths=hr.split('|').filter(c=>c.trim()).map(c=>`<th>${c.trim()}</th>`).join('');
+    const rows=br.trim().split('\n').map(row=>{
+      const tds=row.split('|').filter(c=>c.trim()).map(c=>`<td>${c.trim()}</td>`).join('');
+      return`<tr>${tds}</tr>`;
+    }).join('');
+    return`<table><thead><tr>${ths}</tr></thead><tbody>${rows}</tbody></table>`;
+  });
+  h=h.replace(/^## (.+)$/gm,'<h2>$1</h2>');
+  h=h.replace(/^### (.+)$/gm,'<h3>$1</h3>');
+  h=h.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
+  h=h.replace(/\*(.+?)\*/g,'<em>$1</em>');
+  h=h.replace(/((?:^\d+\. .+\n?)+)/gm,m=>{
+    const items=m.trim().split('\n').map(l=>`<li>${l.replace(/^\d+\. /,'')}</li>`).join('');
+    return`<ol>${items}</ol>`;
+  });
+  h=h.replace(/((?:^[-•⚠️※] .+\n?)+)/gm,m=>{
+    const items=m.trim().split('\n').map(l=>`<li>${l.replace(/^[-•⚠️※] /,'')}</li>`).join('');
+    return`<ul>${items}</ul>`;
+  });
+  h=h.replace(/^(?!<[houltd])(.+)$/gm,'<p>$1</p>');
+  h=h.replace(/<p><\/p>/g,'');
+  return h;
+}
+
+/* ── Build prompt ── */
+function buildPrompt(){
+  const title=document.getElementById('f-title').value.trim()||'미상';
+  const artist=document.getElementById('f-artist').value.trim()||'미상';
+  const year=document.getElementById('f-year').value.trim()||'미상';
+  const type=document.getElementById('f-type').value;
+  const context=document.getElementById('f-context').value.trim();
+  const typeHint=type==='painting'?'명화':type==='poster'?'빈티지 포스터':'자동 판별';
+
+  return`당신은 미술 비평가이자 시각문화 연구자입니다.
+첨부 이미지를 아래 10단계 프레임워크에 따라 순서대로 분석하세요.
+응답은 마크다운으로 작성하고, 각 STEP을 ## STEP N — 제목 형식으로 구분하세요.
+
+작품 정보:
+- 작품명: ${title} / 작가: ${artist} / 제작연도: ${year}
+- 유형 힌트: ${typeHint}${context?`\n- 추가 맥락: ${context}`:''}
+
+## STEP 0 — 작품 유형 판별
+명화(순수미술) / 빈티지 포스터 중 어느 유형인지 판단하고 근거를 서술하세요.
+
+## STEP 1 — 색채
+지배색·색상·채도·명도 분석, 색 계열(따뜻/차가운/혼합), 대비 강도, 정서적 효과 한 문장 요약. 참고: Color Psychology
+
+## STEP 2 — 구도
+주요 피사체 위치, 대칭/비대칭 판단, 시선 흐름 추적, Rule of Thirds/Golden Ratio 적용 여부, 심리적 효과.
+
+## STEP 3 — 빛과 명암
+광원 방향, 명암 대비 강도, 하이라이트/그림자가 강조하는 부분, 빛의 유형(역광/측광/정면광), 분위기. 참고: Chiaroscuro
+
+## STEP 4 — 질감과 붓질
+터치 거칠기, Impasto 여부, 질감 분포, 감정·작업 태도 암시. (디지털/인쇄물이면 선 품질·레이어링으로 대체)
+
+## STEP 5 — 원근감
+선원근법, 공기 원근법 여부, 시점 높낮이, 현실성 vs 상징성 판단.
+
+## STEP 6 — 인물 분석
+인물 없으면 "인물 없음"으로 표기.
+있으면: 표정(눈·입·이마 긴장감), 자세·행동(몸짓의 태도), 시선과 관계(인물 간·관객과의 시선 구조).
+⚠️ 표정은 반드시 자세·배경·관계와 함께 해석. 참고: Facial Expression Theory
+
+## STEP 7 — 상징과 소도구
+화면 속 사물·동물·식물·건축 목록화, 시대·문화 맥락 기반 상징 해석, 색의 상징 여부. 참고: Iconography, Vanitas
+
+## STEP 8 — 빈티지 포스터 전용
+명화라면 "해당 없음". 포스터라면: 타이포그래피, 인쇄·재료 특성, 목적과 수용자.
+
+## STEP 9 — 맥락 연결
+시대 배경(사회·정치·종교), 작가 개인사·스타일, 미술사적 사조, 맥락이 형식 선택에 미친 영향.
+
+## STEP 10 — 통합 해석
+⚠️ 개별 요소 단독 결론 금지 — STEP 1~9의 요소들이 서로 어떻게 연결·강화하는지 통합적으로 서술.
+1) 시각 요소 요약 2) 주제·상징 요약 3) 감정 추출 4) 맥락 연결
+
+## 주요 이론 레퍼런스
+실제 활용한 이론만 표로 정리.
+
+---
+
+분석 완료 후, 다음 형식으로 태깅 결과를 JSON 블록으로 출력하세요:
+
+\`\`\`json
+{
+  "situation_tags": ["태그1", "태그2"],
+  "emotion_tags": ["감정1", "감정2", "감정3"],
+  "synthesis_excerpt": "통합 해석에서 가장 핵심적인 두 문장을 그대로 인용"
+}
+\`\`\`
+
+상황 태그는 다음 15개 중에서만 선택: 번아웃, 이직/퇴사, 인간관계 피로, 실패 경험 후, 가족 간 갈등, 반복되는 일상, 여행 중, 이별, 펫로스, 내면의 혼란, 창작/도전 앞의 긴장, 그냥 그런 날, 몸이 아프거나 컨디션 난조, 시험이나 학업 스트레스, 돈/경제적 문제로 고민
+감정 태그는 다음 23개 중에서만 선택: 슬픔, 피로, 지침, 불안, 긴장, 혼란, 성취감, 억울함, 용기, 희망, 무기력, 외로움, 답답함, 자책, 수치심, 소외감, 투명감, 고립감, 향수, 떨림, 추진력, 뭉클함, 기쁨/행복
+작품의 분위기·색채·상징·감정 분석을 종합해 가장 잘 맞는 태그를 선택하세요.`;
+}
+
+/* ── Tag logic ── */
+function computeClusters(emotionTags){
+  const major={};
+  Object.entries(MAJOR_CLUSTERS).forEach(([name,{color,emotions}])=>{
+    const matched=emotions.filter(e=>emotionTags.includes(e));
+    if(matched.length)major[name]={color,matched};
+  });
+  const detail=DETAIL_CLUSTERS.map(dc=>{
+    const matched=dc.emotions.filter(e=>emotionTags.includes(e));
+    return matched.length?{...dc,matched}:null;
+  }).filter(Boolean);
+  return{major,detail};
+}
+
+/* ── Build summary page ── */
+function buildSummary(situationTags,emotionTags,excerpt){
+  const title=document.getElementById('f-title').value.trim()||'작품';
+  const artist=document.getElementById('f-artist').value.trim();
+  const {major,detail}=computeClusters(emotionTags);
+
+  const sitHtml=situationTags.map(t=>`<span class="tag tag-situation">${t}</span>`).join('');
+  const emoHtml=emotionTags.map(t=>`<span class="tag tag-emotion">${t}</span>`).join('');
+
+  const majorHtml=Object.entries(major).map(([name,{color,matched}])=>`
+    <div class="cluster-card cluster-${color}">
+      <div class="cluster-label">${name}</div>
+      <div class="cluster-tags">${matched.map(m=>`<span class="cluster-tag">${m}</span>`).join('')}</div>
+    </div>`).join('');
+
+  const detailHtml=detail.map(d=>`
+    <div class="detail-card">
+      <div class="detail-name">${d.name}</div>
+      <div class="detail-tags">${d.matched.map(m=>`<span class="detail-tag">${m}</span>`).join('')}</div>
+      <div class="detail-need">${d.need}</div>
+    </div>`).join('');
+
+  summaryPage.innerHTML=`
+    <button class="btn-back" id="btn-back">← 전체 분석 보기</button>
+    <div class="summary-header">
+      <div class="summary-eyebrow">분석 완료</div>
+      <div class="summary-title">${title}${artist?` — ${artist}`:''}</div>
+      <div class="summary-sub">감정 태깅 결과</div>
+    </div>
+
+    ${excerpt?`<div class="excerpt-section">"${excerpt}"</div>`:''}
+
+    <div class="summary-grid">
+      <div class="tag-section">
+        <div class="tag-section-label">상황 태그</div>
+        <div class="tags-wrap">${sitHtml||'<span style="font-size:13px;color:var(--ink3);">해당 없음</span>'}</div>
+      </div>
+      <div class="tag-section">
+        <div class="tag-section-label">감정 태그</div>
+        <div class="tags-wrap">${emoHtml||'<span style="font-size:13px;color:var(--ink3);">해당 없음</span>'}</div>
+      </div>
+    </div>
+
+    ${majorHtml?`
+    <div class="cluster-section">
+      <div class="tag-section-label" style="font-family:'DM Mono',monospace;font-size:9px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink3);margin-bottom:12px;">메이저 클러스터</div>
+      <div class="cluster-row">${majorHtml}</div>
+    </div>`:''}
+
+    ${detailHtml?`
+    <div class="detail-section">
+      <div class="tag-section-label" style="font-family:'DM Mono',monospace;font-size:9px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink3);margin-bottom:12px;">디테일 클러스터 & 관련 욕구</div>
+      <div class="detail-grid">${detailHtml}</div>
+    </div>`:''}
+  `;
+
+  document.getElementById('btn-back').addEventListener('click',()=>{
+    summaryPage.classList.remove('show');
+    analysisOut.classList.add('show');
+  });
+}
+
+/* ── Extract JSON tags from full text ── */
+function extractTags(fullText){
+  const match=fullText.match(/```json\s*([\s\S]+?)```/);
+  if(!match)return null;
+  try{return JSON.parse(match[1].trim());}catch{return null;}
+}
+
+/* ── Analyze ── */
+btnAnalyze.addEventListener('click',async()=>{
+  if(!imageBase64||analyzing)return;
+  analyzing=true;btnAnalyze.disabled=true;
+
+  emptyState.style.display='none';
+  errorMsg.classList.remove('show');
+  summaryPage.classList.remove('show');summaryPage.innerHTML='';
+  analysisOut.classList.add('show');analysisOut.innerHTML='';
+  progressBar.classList.add('show');progressFill.style.width='0%';
+  setStepState(0);
+
+  const prompt=buildPrompt();
+  let fullText='';
+
+  // 단계별 로딩 애니메이션 (실제 스트리밍 대신)
+  let stepAnim=0;
+  const animInterval=setInterval(()=>{
+    if(stepAnim<10){stepAnim++;setStepState(stepAnim);}
+  },1800);
+
+  // 로딩 메시지
+  analysisOut.innerHTML=`<p style="color:var(--ink3);font-family:'DM Mono',monospace;font-size:13px;">분석 중입니다. 잠시 기다려주세요…</p>`;
+
+  try{
+    const res=await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        model:'claude-sonnet-4-20250514',
+        max_tokens:4096,
+        messages:[{role:'user',content:[
+          {type:'image',source:{type:'base64',media_type:imageMime,data:imageBase64}},
+          {type:'text',text:prompt}
+        ]}]
+      })
+    });
+
+    clearInterval(animInterval);
+
+    if(!res.ok){
+      const e=await res.json().catch(()=>({}));
+      throw new Error(e.error?.message||`HTTP ${res.status}`);
+    }
+
+    const data=await res.json();
+    fullText=data.content?.map(b=>b.text||'').join('')||'';
+
+    // 최종 렌더
+    const displayText=fullText.replace(/```json[\s\S]*?```/g,'').trim();
+    analysisOut.innerHTML=renderMd(displayText);
+    setStepState(10);progressFill.style.width='100%';
+
+    // 태그 추출 & 요약 페이지
+    const tags=extractTags(fullText);
+    if(tags){
+      buildSummary(
+        tags.situation_tags||[],
+        tags.emotion_tags||[],
+        tags.synthesis_excerpt||''
+      );
+      setTimeout(()=>{
+        analysisOut.classList.remove('show');
+        summaryPage.classList.add('show');
+        summaryPage.scrollIntoView({behavior:'smooth',block:'start'});
+      },1200);
+    }
+
+  }catch(err){
+    clearInterval(animInterval);
+    errorMsg.textContent='분석 중 오류: '+err.message;
+    errorMsg.classList.add('show');
+    analysisOut.innerHTML='';
+  }finally{
+    analyzing=false;btnAnalyze.disabled=false;
+  }
+});
+</script>
+</body>
+</html>
